@@ -9,9 +9,11 @@ router.use(authenticate, resolveWorkspace);
 
 router.get('/', async (req, res) => {
   try {
-    const channels = await prisma.socialChannel.findMany({
-      where: { workspaceId: req.workspace.id },
-    });
+    const { platform, isActive } = req.query;
+    const where = { workspaceId: req.workspace.id };
+    if (platform) where.platform = platform;
+    if (isActive !== undefined) where.isActive = isActive === 'true';
+    const channels = await prisma.socialChannel.findMany({ where });
     return success(res, channels);
   } catch (err) {
     return error(res, err.message, 500);

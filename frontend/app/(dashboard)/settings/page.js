@@ -1,11 +1,11 @@
 "use client";
-import { useState, useRef } from "react";
+import { useState, useRef, useEffect } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import api from "../../../lib/api";
 import useAuthStore from "../../../store/authStore";
 import { cn } from "../../../lib/utils";
 
-const TABS = ["Workspace", "บัญชีผู้ใช้", "Social Channels", "การแจ้งเตือน", "ความปลอดภัย", "แผนบริการ"];
+const TABS = ["Workspace", "บัญชีผู้ใช้", "Social Channels", "การแจ้งเตือน", "ความปลอดภัย", "AI API Keys", "แผนบริการ"];
 
 const PLATFORMS = [
   { value: "FACEBOOK_PAGE", label: "Facebook Page", icon: "📘" },
@@ -45,6 +45,34 @@ export default function SettingsPage() {
     queryFn: () => api.get("/subscription").then((r) => r.data.data),
     enabled: tab === "แผนบริการ",
   });
+
+  const { data: settingsData } = useQuery({
+    queryKey: ["settings"],
+    queryFn: () => api.get("/settings").then((r) => r.data.data),
+    enabled: tab === "AI API Keys",
+  });
+
+  const [apiKeyForm, setApiKeyForm] = useState({ minimax_api_key: "", minimax_group_id: "" });
+  const [apiKeyVisible, setApiKeyVisible] = useState(false);
+  const [apiKeySaved, setApiKeySaved] = useState(false);
+
+  const saveSettingsMutation = useMutation({
+    mutationFn: (d) => api.put("/settings", d),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["settings"] });
+      setApiKeySaved(true);
+      setTimeout(() => setApiKeySaved(false), 3000);
+    },
+  });
+
+  useEffect(() => {
+    if (settingsData) {
+      setApiKeyForm({
+        minimax_api_key: settingsData.minimax_api_key || "",
+        minimax_group_id: settingsData.minimax_group_id || "",
+      });
+    }
+  }, [settingsData]);
 
   const updateWsMutation = useMutation({
     mutationFn: (d) => api.patch(`/workspaces/${workspace?.id}`, d),
@@ -284,6 +312,100 @@ export default function SettingsPage() {
                 <button className="px-4 py-2 bg-primary text-white rounded-xl text-sm font-medium hover:bg-primary/90 transition">
                   เปลี่ยนรหัสผ่าน
                 </button>
+              </div>
+            </Section>
+          )}
+
+          {tab === "AI API Keys" && (
+            <Section title="AI API Keys">
+              <div className="space-y-6">
+                {/* Info banner */}
+                <div className="bg-blue-50 border border-blue-200 rounded-2xl p-4 flex gap-3">
+                  <span className="text-2xl flex-shrink-0">🤖</span>
+                  <div className="text-sm text-blue-800">
+                    <p className="font-semibold mb-1">MiniMax AI Configuration</p>
+                    <p className="text-blue-700 text-xs leading-relaxed">
+                      ใส่ API Key จาก <span className="font-mono bg-blue-100 px-1 rounded">platform.minimaxi.com</span> เพื่อเปิดใช้งานฟีเจอร์ AI ทั้งหมด ได้แก่ AI Reply, Caption Generator, Lead Scoring, Report Generator และอื่นๆ
+                    </p>
+                  </div>
+                </div>
+
+                {/* MiniMax API Key */}
+                <Field label="MiniMax API Key">
+                  <div className="relative">
+                    <input
+                      type={apiKeyVisible ? "text" : "password"}
+                      value={apiKeyForm.minimax_api_key}
+                      onChange={(e) => setApiKeyForm((f) => ({ ...f, minimax_api_key: e.target.value }))}
+                      className="w-full px-3 py-2.5 pr-20 rounded-xl border border-input bg-background text-sm font-mono focus:outline-none focus:ring-2 focus:ring-primary/30"
+                      placeholder="eyJ0eXAiOiJKV1Qi..."
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setApiKeyVisible((v) => !v)}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground hover:text-foreground transition px-2 py-0.5 rounded-lg bg-muted"
+                    >
+                      {apiKeyVisible ? "ซ่อน" : "แสดง"}
+                    </button>
+                  </div>
+                  <p className="text-xs text-muted-foreground mt-1.5">
+                    ดู API Key ได้ที่ Settings → API Keys ใน MiniMax Platform
+                  </p>
+                </Field>
+
+                {/* MiniMax Group ID */}
+                <Field label="MiniMax Group ID">
+                  <input
+                    type="text"
+                    value={apiKeyForm.minimax_group_id}
+                    onChange={(e) => setApiKeyForm((f) => ({ ...f, minimax_group_id: e.target.value }))}
+                    className="w-full px-3 py-2.5 rounded-xl border border-input bg-background text-sm font-mono focus:outline-none focus:ring-2 focus:ring-primary/30"
+                    placeholder="1234567890"
+                  />
+                  <p className="text-xs text-muted-foreground mt-1.5">
+                    Group ID จากหน้า Account Settings ของ MiniMax
+                  </p>
+                </Field>
+
+                {/* Status indicator */}
+                {(apiKeyForm.minimax_api_key || settingsData?.minimax_api_key) && (
+                  <div className={cn("flex items-center gap-2 text-sm rounded-xl px-3 py-2.5", settingsData?.minimax_api_key ? "bg-emerald-50 text-emerald-700 border border-emerald-200" : "bg-yellow-50 text-yellow-700 border border-yellow-200")}>
+                    <span>{settingsData?.minimax_api_key ? "✅" : "⚠️"}</span>
+                    <span>{settingsData?.minimax_api_key ? "API Key บันทึกแล้ว — AI พร้อมใช้งาน" : "API Key ยังไม่ได้บันทึก"}</span>
+                  </div>
+                )}
+
+                {saveSettingsMutation.isError && (
+                  <p className="text-red-500 text-xs">{saveSettingsMutation.error?.response?.data?.error?.message || "เกิดข้อผิดพลาด"}</p>
+                )}
+
+                <div className="flex items-center gap-3 pt-2">
+                  <button
+                    onClick={() => saveSettingsMutation.mutate(apiKeyForm)}
+                    disabled={saveSettingsMutation.isPending || !apiKeyForm.minimax_api_key}
+                    className="px-5 py-2.5 bg-primary text-white rounded-xl text-sm font-medium hover:bg-primary/90 transition disabled:opacity-40"
+                  >
+                    {saveSettingsMutation.isPending ? "กำลังบันทึก..." : "บันทึก API Keys"}
+                  </button>
+                  {apiKeySaved && (
+                    <span className="text-sm text-emerald-600 font-medium">✓ บันทึกสำเร็จ</span>
+                  )}
+                </div>
+
+                {/* Quick links */}
+                <div className="border-t border-border pt-4">
+                  <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide mb-3">ลิงก์ที่เกี่ยวข้อง</p>
+                  <div className="space-y-2">
+                    <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                      <span>📖</span>
+                      <span>MiniMax API Documentation — platform.minimaxi.com/document/guides</span>
+                    </div>
+                    <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                      <span>🔑</span>
+                      <span>สร้าง API Key — platform.minimaxi.com → Settings → API Key</span>
+                    </div>
+                  </div>
+                </div>
               </div>
             </Section>
           )}

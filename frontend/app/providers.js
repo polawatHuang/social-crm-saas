@@ -19,7 +19,7 @@ export default function Providers({ children }) {
 
   return (
     <QueryClientProvider client={queryClient}>
-      <ThemeProvider attribute="class" defaultTheme="light" enableSystem>
+      <ThemeProvider attribute="class" defaultTheme="light" disableTransitionOnChange>
         <SocketProvider>{children}</SocketProvider>
       </ThemeProvider>
     </QueryClientProvider>

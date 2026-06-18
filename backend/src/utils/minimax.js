@@ -2,7 +2,10 @@ const https = require('https');
 
 const MINIMAX_BASE_URL = 'https://api.minimaxi.chat/v1';
 
-async function callMiniMax(messages, systemPrompt = '', temperature = 0.7) {
+async function callMiniMax(messages, systemPrompt = '', temperature = 0.7, apiKey = null) {
+  const key = apiKey || process.env.MINIMAX_API_KEY;
+  if (!key) throw new Error('MiniMax API key not configured. Please add it in Settings → AI API Keys.');
+
   const body = JSON.stringify({
     model: 'MiniMax-Text-01',
     messages: [
@@ -21,7 +24,7 @@ async function callMiniMax(messages, systemPrompt = '', temperature = 0.7) {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: `Bearer ${process.env.MINIMAX_API_KEY}`,
+        Authorization: `Bearer ${key}`,
         'Content-Length': Buffer.byteLength(body),
       },
     };

@@ -71,4 +71,34 @@ const remove = async (req, res) => {
   }
 };
 
-module.exports = { list, upload, remove };
+const uploadMultiple = async (req, res) => {
+  try {
+    if (!req.files || req.files.length === 0) return error(res, 'No files uploaded', 400);
+
+    const results = [];
+    for (const reqFile of req.files) {
+      const folder = reqFile.mimetype.startsWith('image/') ? 'images'
+        : reqFile.mimetype.startsWith('video/') ? 'videos' : 'documents';
+      const fileUrl = `${process.env.BACKEND_URL || 'http://localhost:4000'}/uploads/${folder}/${reqFile.filename}`;
+      const file = await prisma.file.create({
+        data: {
+          workspaceId: req.workspace.id,
+          uploadedBy: req.user.userId,
+          name: reqFile.filename,
+          originalName: reqFile.originalname,
+          mimeType: reqFile.mimetype,
+          size: reqFile.size,
+          path: reqFile.path,
+          folder,
+          url: fileUrl,
+        },
+      });
+      results.push(file);
+    }
+    return success(res, results, 201);
+  } catch (err) {
+    return error(res, err.message, 500);
+  }
+};
+
+module.exports = { list, upload, uploadMultiple, remove };

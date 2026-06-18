@@ -6,14 +6,15 @@ const prisma = new PrismaClient();
 
 const list = async (req, res) => {
   try {
-    const { page = 1, limit = 20, status, channelId, agentId, search, isPinned } = req.query;
+    const { page = 1, limit = 50, status, channelId, platform, agentId, search, isPinned } = req.query;
     const where = { workspaceId: req.workspace.id };
     if (status) where.status = status;
     if (channelId) where.channelId = channelId;
+    if (platform) where.channel = { platform };
     if (agentId) where.assignedAgentId = agentId;
     if (isPinned === 'true') where.isPinned = true;
     if (search) {
-      where.customer = { name: { contains: search } };
+      where.customer = { ...(where.customer || {}), name: { contains: search } };
     }
 
     const [total, items] = await Promise.all([

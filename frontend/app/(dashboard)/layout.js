@@ -1,5 +1,5 @@
 "use client";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import useAuthStore from "../../store/authStore";
 import useUIStore from "../../store/uiStore";
@@ -12,14 +12,16 @@ export default function DashboardLayout({ children }) {
   const router = useRouter();
   const { isAuthenticated } = useAuthStore();
   const { sidebarOpen } = useUIStore();
+  const [hasMounted, setHasMounted] = useState(false);
 
   useEffect(() => {
+    setHasMounted(true);
     if (!isAuthenticated()) {
       router.push("/login");
     }
   }, []);
 
-  if (!isAuthenticated()) return null;
+  if (!hasMounted || !isAuthenticated()) return null;
 
   return (
     <div className="flex h-screen bg-background overflow-hidden">
