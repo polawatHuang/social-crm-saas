@@ -1,0 +1,646 @@
+generator client {
+  provider        = "prisma-client-js"
+  previewFeatures = ["fullTextIndex"]
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+// ─── Enums ────────────────────────────────────────────────────────────────────
+
+enum Plan {
+  FREE
+  STARTER
+  PROFESSIONAL
+  ENTERPRISE
+}
+
+enum MemberRole {
+  SUPER_ADMIN
+  OWNER
+  MANAGER
+  MARKETING
+  SALES
+  AGENT
+  CONTENT_CREATOR
+  VIEWER
+}
+
+enum SocialPlatform {
+  FACEBOOK_PAGE
+  FACEBOOK_GROUP
+  INSTAGRAM
+  TIKTOK
+  LINE_OA
+  SHOPEE
+  LAZADA
+}
+
+enum LeadStage {
+  LEAD
+  PROSPECT
+  OPPORTUNITY
+  CUSTOMER
+  VIP
+  LOST
+}
+
+enum ConversationStatus {
+  OPEN
+  PENDING
+  RESOLVED
+  CLOSED
+}
+
+enum MessageSenderType {
+  CUSTOMER
+  AGENT
+  BOT
+}
+
+enum MessageContentType {
+  TEXT
+  IMAGE
+  VIDEO
+  AUDIO
+  FILE
+  STICKER
+}
+
+enum ContentStatus {
+  IDEA
+  DRAFT
+  REVIEW
+  APPROVED
+  SCHEDULED
+  PUBLISHED
+  CANCELLED
+}
+
+enum OrderPlatform {
+  SHOPEE
+  LAZADA
+  FACEBOOK
+  LINE_OA
+  MANUAL
+}
+
+enum OrderStatus {
+  PENDING
+  CONFIRMED
+  PROCESSING
+  SHIPPED
+  DELIVERED
+  CANCELLED
+  REFUNDED
+  RETURNED
+}
+
+enum PaymentStatus {
+  PENDING
+  PAID
+  FAILED
+  REFUNDED
+}
+
+enum ShippingStatus {
+  PENDING
+  PREPARING
+  SHIPPED
+  IN_TRANSIT
+  DELIVERED
+  FAILED
+}
+
+enum NotificationChannel {
+  IN_APP
+  EMAIL
+  LINE
+}
+
+enum KnowledgeBaseType {
+  FAQ
+  ARTICLE
+  SOP
+  TRAINING
+}
+
+enum WorkflowTrigger {
+  NEW_MESSAGE
+  NEW_LEAD
+  NEW_CUSTOMER
+  NEW_ORDER
+  CAMPAIGN_START
+  CAMPAIGN_END
+}
+
+enum SubscriptionStatus {
+  ACTIVE
+  CANCELLED
+  EXPIRED
+  TRIAL
+}
+
+// ─── Core Auth & Multi-tenant ─────────────────────────────────────────────────
+
+model Organization {
+  id           String   @id @default(uuid())
+  name         String
+  slug         String   @unique
+  plan         Plan     @default(FREE)
+  billingEmail String?
+  logoUrl      String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  workspaces    Workspace[]
+  users         User[]
+  subscriptions Subscription[]
+}
+
+model Workspace {
+  id        String   @id @default(uuid())
+  orgId     String
+  name      String
+  slug      String
+  timezone  String   @default("Asia/Bangkok")
+  settings  Json?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  organization    Organization      @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  members         WorkspaceMember[]
+  socialChannels  SocialChannel[]
+  customers       Customer[]
+  customerTags    CustomerTag[]
+  customerNotes   CustomerNote[]
+  conversations   Conversation[]
+  contentPlans    ContentPlan[]
+  campaigns       Campaign[]
+  scheduledPosts  ScheduledPost[]
+  orders          Order[]
+  products        Product[]
+  analyticsEvents AnalyticsEvent[]
+  notifications   Notification[]
+  knowledgeBase   KnowledgeBase[]
+  files           File[]
+  auditLogs       AuditLog[]
+  automations     AutomationWorkflow[]
+  savedReplies    SavedReply[]
+  settings_rows   Setting[]
+  leads           Lead[]
+
+  @@unique([orgId, slug])
+}
+
+model User {
+  id           String   @id @default(uuid())
+  orgId        String
+  email        String   @unique
+  passwordHash String
+  name         String
+  avatarUrl    String?
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  organization      Organization      @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  workspaceMembers  WorkspaceMember[]
+  customerNotes     CustomerNote[]
+  refreshTokens     RefreshToken[]
+  notifications     Notification[]
+  auditLogs         AuditLog[]
+  assignedConvs     Conversation[]    @relation("AssignedAgent")
+  sentMessages      Message[]
+  contentPlansBy    ContentPlan[]     @relation("CreatedBy")
+  contentPlansAppr  ContentPlan[]     @relation("ApprovedBy")
+  files             File[]
+}
+
+model WorkspaceMember {
+  id          String     @id @default(uuid())
+  workspaceId String
+  userId      String
+  role        MemberRole @default(AGENT)
+  isActive    Boolean    @default(true)
+  joinedAt    DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, userId])
+}
+
+model RefreshToken {
+  id         String   @id @default(uuid())
+  userId     String
+  token      String   @unique @db.VarChar(512)
+  expiresAt  DateTime
+  deviceInfo String?
+  createdAt  DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Subscription {
+  id        String             @id @default(uuid())
+  orgId     String
+  plan      Plan
+  status    SubscriptionStatus @default(TRIAL)
+  seats     Int                @default(5)
+  startAt   DateTime           @default(now())
+  endAt     DateTime?
+  createdAt DateTime           @default(now())
+  updatedAt DateTime           @updatedAt
+
+  organization Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+}
+
+// ─── Social Channels ──────────────────────────────────────────────────────────
+
+model SocialChannel {
+  id           String         @id @default(uuid())
+  workspaceId  String
+  platform     SocialPlatform
+  name         String
+  externalId   String?
+  accessToken  String?        @db.Text
+  refreshToken String?        @db.Text
+  tokenExpiry  DateTime?
+  isActive     Boolean        @default(true)
+  metadata     Json?
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+
+  workspace      Workspace       @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  conversations  Conversation[]
+  scheduledPosts ScheduledPost[]
+}
+
+// ─── CRM ──────────────────────────────────────────────────────────────────────
+
+model Customer {
+  id              String    @id @default(uuid())
+  workspaceId     String
+  name            String
+  phone           String?
+  email           String?
+  address         String?   @db.Text
+  avatarUrl       String?
+  lifetimeValue   Decimal   @default(0) @db.Decimal(12, 2)
+  purchaseCount   Int       @default(0)
+  avgOrderValue   Decimal   @default(0) @db.Decimal(12, 2)
+  lastActivityAt  DateTime?
+  externalId      String?
+  platform        String?
+  customFields    Json?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  workspace     Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  tags          CustomerTag[]
+  notes         CustomerNote[]
+  conversations Conversation[]
+  orders        Order[]
+  lead          Lead?
+}
+
+model CustomerTag {
+  id          String   @id @default(uuid())
+  workspaceId String
+  customerId  String
+  tag         String
+  createdAt   DateTime @default(now())
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  customer  Customer  @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@unique([customerId, tag])
+}
+
+model CustomerNote {
+  id          String   @id @default(uuid())
+  workspaceId String
+  customerId  String
+  authorId    String
+  content     String   @db.Text
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  customer  Customer  @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  author    User      @relation(fields: [authorId], references: [id])
+}
+
+model Lead {
+  id           String    @id @default(uuid())
+  workspaceId  String
+  customerId   String    @unique
+  stage        LeadStage @default(LEAD)
+  score        Int       @default(0)
+  assignedTo   String?
+  notes        String?   @db.Text
+  expectedValue Decimal? @db.Decimal(12, 2)
+  closeDate    DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  customer  Customer  @relation(fields: [customerId], references: [id], onDelete: Cascade)
+}
+
+// ─── Inbox / Conversations ────────────────────────────────────────────────────
+
+model Conversation {
+  id              String             @id @default(uuid())
+  workspaceId     String
+  channelId       String
+  customerId      String
+  assignedAgentId String?
+  status          ConversationStatus @default(OPEN)
+  slaDeadline     DateTime?
+  tags            Json?
+  isPinned        Boolean            @default(false)
+  unreadCount     Int                @default(0)
+  lastMessageAt   DateTime?
+  externalId      String?
+  metadata        Json?
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @updatedAt
+
+  workspace     Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  channel       SocialChannel  @relation(fields: [channelId], references: [id])
+  customer      Customer       @relation(fields: [customerId], references: [id])
+  assignedAgent User?          @relation("AssignedAgent", fields: [assignedAgentId], references: [id])
+  messages      Message[]
+}
+
+model Message {
+  id           String             @id @default(uuid())
+  conversationId String
+  senderId     String?
+  senderType   MessageSenderType
+  content      String?            @db.Text
+  contentType  MessageContentType @default(TEXT)
+  attachmentUrl String?
+  isInternal   Boolean            @default(false)
+  readAt       DateTime?
+  metadata     Json?
+  createdAt    DateTime           @default(now())
+
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  sender       User?        @relation(fields: [senderId], references: [id])
+}
+
+model SavedReply {
+  id          String   @id @default(uuid())
+  workspaceId String
+  title       String
+  content     String   @db.Text
+  shortcut    String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+}
+
+// ─── Content & Campaigns ──────────────────────────────────────────────────────
+
+model ContentPlan {
+  id          String        @id @default(uuid())
+  workspaceId String
+  title       String
+  contentType String?
+  platform    String?
+  status      ContentStatus @default(IDEA)
+  caption     String?       @db.Text
+  hashtags    String?       @db.Text
+  mediaUrls   Json?
+  scheduledAt DateTime?
+  publishedAt DateTime?
+  createdBy   String
+  approvedBy  String?
+  rejectionNote String?     @db.Text
+  campaignId  String?
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  workspace      Workspace       @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  creator        User            @relation("CreatedBy", fields: [createdBy], references: [id])
+  approver       User?           @relation("ApprovedBy", fields: [approvedBy], references: [id])
+  campaign       Campaign?       @relation(fields: [campaignId], references: [id])
+  scheduledPosts ScheduledPost[]
+}
+
+model Campaign {
+  id             String    @id @default(uuid())
+  workspaceId    String
+  name           String
+  type           String?
+  status         String    @default("DRAFT")
+  startAt        DateTime?
+  endAt          DateTime?
+  budget         Decimal?  @db.Decimal(12, 2)
+  targetAudience Json?
+  channels       Json?
+  createdBy      String
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  workspace    Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  contentPlans ContentPlan[]
+}
+
+model ScheduledPost {
+  id            String    @id @default(uuid())
+  workspaceId   String
+  contentPlanId String
+  channelId     String
+  scheduledAt   DateTime
+  publishedAt   DateTime?
+  status        String    @default("SCHEDULED")
+  externalPostId String?
+  recurringRule String?
+  errorMessage  String?   @db.Text
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  workspace   Workspace    @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  contentPlan ContentPlan  @relation(fields: [contentPlanId], references: [id], onDelete: Cascade)
+  channel     SocialChannel @relation(fields: [channelId], references: [id])
+}
+
+// ─── Social Commerce ──────────────────────────────────────────────────────────
+
+model Order {
+  id              String        @id @default(uuid())
+  workspaceId     String
+  customerId      String
+  platform        OrderPlatform
+  externalOrderId String?
+  status          OrderStatus   @default(PENDING)
+  totalAmount     Decimal       @default(0) @db.Decimal(12, 2)
+  paymentStatus   PaymentStatus @default(PENDING)
+  shippingStatus  ShippingStatus @default(PENDING)
+  items           Json?
+  timeline        Json?
+  shippingAddress Json?
+  trackingNumber  String?
+  notes           String?       @db.Text
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  customer  Customer  @relation(fields: [customerId], references: [id])
+}
+
+model Product {
+  id          String   @id @default(uuid())
+  workspaceId String
+  name        String
+  sku         String?
+  description String?  @db.Text
+  price       Decimal  @db.Decimal(12, 2)
+  stock       Int      @default(0)
+  platform    String?
+  externalId  String?
+  images      Json?
+  metadata    Json?
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+}
+
+// ─── Analytics ────────────────────────────────────────────────────────────────
+
+model AnalyticsEvent {
+  id          String   @id @default(uuid())
+  workspaceId String
+  eventType   String
+  entityId    String?
+  entityType  String?
+  data        Json?
+  occurredAt  DateTime @default(now())
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId, eventType])
+  @@index([workspaceId, occurredAt])
+}
+
+// ─── Notifications ────────────────────────────────────────────────────────────
+
+model Notification {
+  id          String              @id @default(uuid())
+  workspaceId String
+  userId      String
+  type        String
+  title       String
+  body        String              @db.Text
+  isRead      Boolean             @default(false)
+  link        String?
+  channel     NotificationChannel @default(IN_APP)
+  createdAt   DateTime            @default(now())
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId, userId, isRead])
+}
+
+// ─── Knowledge Base ───────────────────────────────────────────────────────────
+
+model KnowledgeBase {
+  id          String            @id @default(uuid())
+  workspaceId String
+  title       String
+  type        KnowledgeBaseType @default(ARTICLE)
+  content     String            @db.LongText
+  tags        Json?
+  isAiIndexed Boolean           @default(false)
+  viewCount   Int               @default(0)
+  createdBy   String?
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@fulltext([title, content])
+}
+
+// ─── File Manager ─────────────────────────────────────────────────────────────
+
+model File {
+  id           String   @id @default(uuid())
+  workspaceId  String
+  uploadedBy   String
+  name         String
+  originalName String
+  mimeType     String
+  size         Int
+  path         String
+  folder       String   @default("documents")
+  url          String
+  createdAt    DateTime @default(now())
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  uploader  User      @relation(fields: [uploadedBy], references: [id])
+}
+
+// ─── Audit Logs ───────────────────────────────────────────────────────────────
+
+model AuditLog {
+  id          String   @id @default(uuid())
+  workspaceId String
+  userId      String
+  action      String
+  module      String
+  entityId    String?
+  entityType  String?
+  ipAddress   String?
+  device      String?
+  meta        Json?
+  createdAt   DateTime @default(now())
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  user      User      @relation(fields: [userId], references: [id])
+
+  @@index([workspaceId, createdAt])
+}
+
+// ─── Automation ───────────────────────────────────────────────────────────────
+
+model AutomationWorkflow {
+  id            String          @id @default(uuid())
+  workspaceId   String
+  name          String
+  trigger       WorkflowTrigger
+  triggerConfig Json?
+  actions       Json
+  isActive      Boolean         @default(true)
+  runCount      Int             @default(0)
+  lastRunAt     DateTime?
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+}
+
+// ─── Settings ─────────────────────────────────────────────────────────────────
+
+model Setting {
+  id          String   @id @default(uuid())
+  workspaceId String
+  key         String
+  value       Json
+  updatedAt   DateTime @updatedAt
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, key])
+}
